@@ -13,6 +13,8 @@
 
 ### 👨‍💻 Sobre mim
 
+Desenvolvedor FullStack Autônomo 
+
 Sou um desenvolvedor focado em desenvolvimento WEB para facilitar o dia a dia das pessoas. Atualmente, dedico meus estudos a aprofundar minha base técnica junto da IA para aprimorar minhas habilidades para, no futuro, ser um Analista de Dados.
 
 - 🎓 Cursando **Sistemas de Informação**.
