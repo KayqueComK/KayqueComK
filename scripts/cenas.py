@@ -18,6 +18,42 @@ def esticar_esquerda(a, w, mistura=60):
     return fora
 
 
+def tingir(a):
+    """Leva a arte cinza para a escala preto, ferrugem e laranja das outras."""
+    v = lum(a)
+    pos = (18, 48, 84, 122, 165, 210)
+    cor = ((10, 4, 4), (38, 14, 8), (104, 42, 14), (186, 88, 26), (238, 142, 48), (255, 200, 112))
+    return np.stack([np.interp(v, pos, [c[i] for c in cor]) for i in range(3)], -1).astype(np.float32)
+
+
+def mascara_ceu(a):
+    """1 onde ha ceu ligado a borda; a criatura e o interior da boca ficam em 0."""
+    h, w = a.shape[:2]
+    m = Image.fromarray(np.where(lum(a) > 116, 255, 0).astype(np.uint8)).filter(ImageFilter.MedianFilter(5))
+    m = m.point(lambda v: 255 if v > 127 else 0)
+    for p in ((4, 200), (w - 4, 60), (w - 6, 330), (w // 2, 20)):
+        if m.getpixel(p) == 255: ImageDraw.floodfill(m, p, 128)
+    m = m.point(lambda v: 255 if v == 128 else 0).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(1))
+    return np.asarray(m).astype(np.float32) / 255
+
+
+def poster(w, h, centro, r):
+    """Ceu de poster com o disco, as cores e o papel da arte do andarilho."""
+    ref = arte("andarilho", 660, 270, 900, 1110, 240, 840)
+    col = borrar(ref.mean(1), 61)
+    xx, yy = malha(h, w)
+    d = np.hypot(xx - centro[0], yy - centro[1])
+    t = np.clip((yy - (centro[1] - r)) / (r * 1.6), 0, 1) * (len(col) - 1)
+    disco = col[t.astype(int)] * 1.08
+    t = np.clip(yy / h, 0, 1)[..., None]
+    fora = np.array((44, 20, 10), np.float32) * (1 - t) + np.array((150, 70, 24), np.float32) * t
+    k = np.clip(r - d, 0, 1)[..., None]
+    bg = fora * (1 - k) + disco * k
+    g = np.random.default_rng(7)  # granulado com a mesma forca do papel da arte
+    papel = g.normal(0, 7, (h, w)) + np.asarray(Image.fromarray(g.normal(0, 9, (h // 2 + 1, w // 5 + 1)).astype(np.float32)).resize((w, h), Image.Resampling.BICUBIC))
+    return (bg + papel[..., None] * .8).astype(np.float32)
+
+
 def cabecalho():
     W, H, e = 1200, 560, 560 / 1028
     wa = round(1080 * e); x0 = W - wa
@@ -38,18 +74,25 @@ def cabecalho():
     bg[:, x0:] = bg[:, x0:] * (1 - t) + a * t
     P = lambda x, y: (x0 + x * e, (y - 262) * e)
     cx, cy = P(435, 640)
+    fundo, ceu = poster(W, H, (cx + 62, 330), 318), mascara_ceu(bg)
+    nuvem = np.clip(lum(bg) / 158, .62, 1.16)[..., None]
+    chao = np.clip((np.arange(H) - 372) / 60, 0, 1)[:, None]
+    ceu = (ceu * (1 - chao))[..., None]
+    fundo = fundo * nuvem
 
     def q(f):
         r = respirar(bg, cx, cy, 215, f, .11)
+        r = fundo * ceu + tingir(r) * (1 - ceu)
         c = Camada(W, H)
-        cortina(c, [P(*p) for p in ((200, 905), (280, 945), (340, 955), (460, 950), (625, 880), (650, 860), (955, 900))], f, 118, (74, 58, 44), 90)
-        vento(c, W, H, f, 46, (96, 76, 58), dx=1, dy=0, tam=1.5)
-        return sobrepor(r, c.pronta(), np.repeat(np.clip((np.arange(W) - 600) / 80, 0, 1)[None], H, 0))
+        cortina(c, [P(*p) for p in ((200, 905), (280, 945), (340, 955), (460, 950), (625, 880), (650, 860), (955, 900))], f, 118, (30, 11, 6), 90)
+        r = sobrepor(r, c.pronta())
+        c = Camada(W, H); vento(c, W, H, f, 60, (255, 196, 110), dx=1, dy=0, tam=1.3, comp=6)
+        return sobrepor(r, c.pronta(), np.clip((np.arange(W) - 600) / 80, 0, 1)[None] * np.clip((np.arange(H) - 330) / 80, 0, 1)[:, None])
     t = Camada(W, H)
-    letreiro(t, 60, 118, "KAYQUE", 80, TINTA, 10, 22)
-    letreiro(t, 60, 232, "ALBERTO", 45, TINTA, 6, 19)
-    t.txt(58, 326, "Desenvolvedor Full Stack", 34, TINTA)
-    gravar("cabecalho", q, 20, 110, t.pronta(), 200, [TINTA])
+    letreiro(t, 60, 118, "KAYQUE", 80, OSSO, 10, 22)
+    letreiro(t, 60, 232, "ALBERTO", 45, OSSO, 6, 19)
+    t.txt(58, 326, "Desenvolvedor Full Stack", 34, LARANJA)
+    gravar("cabecalho", q, 20, 110, t.pronta(), 240, [OSSO, LARANJA], (1090, 30, 1200, 400))
 
 
 def tremor(h, w, seed, forca):
@@ -168,7 +211,7 @@ def cartao(nome, titulo, linha, stack, fundo, cor1, cor2, q, n=20, ms=100, foco=
     gravar("projeto-" + nome, tela, n, ms, t.pronta(), 200, [fundo, cor1, cor2], foco)
 
 
-SOL, ROCHA, SOMBRA = (AMARELO, PRETO, (112, 40, 0)), ((36, 29, 24), OSSO, (222, 178, 132)), ((22, 3, 2), OSSO, LARANJA)
+SOL, ROCHA, SOMBRA = (AMARELO, PRETO, (112, 40, 0)), ((34, 13, 7), OSSO, (104, 200, 190)), ((22, 3, 2), OSSO, LARANJA)
 
 
 def p_financely():
@@ -182,7 +225,7 @@ def p_financely():
 
 def p_imobgest():
     x, y, e = 60, 500, CW / 820
-    a = arte("criatura", x, y, x + 820, y + CA / e, CW, CA)
+    a = tingir(arte("criatura", x, y, x + 820, y + CA / e, CW, CA) * 1.12)
     cartao("imobgest", "ImobGest", "Gestão de imóveis, locações e pagamentos", "React  /  Tailwind CSS  /  Supabase", *ROCHA,
            lambda f: respirar(a, (435 - x) * e, (640 - y) * e, 260, f, .13))
 
@@ -209,8 +252,15 @@ def p_kanban():
 
 
 def p_skylofts():
-    a = arte("criatura", 215, 1112, 835, 1112 + CA * 620 / CW, CW, CA)
-    cartao("skylofts", "Skylofts", "Landing page para locação de chalés", "JavaScript  /  WebGL  /  Figma", *ROCHA, grao_claro(a, (206, 180, 138), 1, 0, 60, 20, .9, 5))
+    x, y, e = 77, 452, CW / 760
+    a = arte("andarilho", x, y, x + 760, y + CA / e, CW, CA, True) * 1.1
+    olhos = [((437 - x) * e, (562 - y) * e), ((486 - x) * e, (562 - y) * e)]
+
+    def q(f):
+        r = brilho(a, olhos, (20, 190, 255), 5, .45 + .45 * math.sin(f * TAU))
+        c = Camada(CW, CA); vento(c, CW, CA, f, 46, (255, 214, 150), dx=-1, dy=0, tam=1, comp=5)
+        return sobrepor(r, c.pronta())
+    cartao("skylofts", "Skylofts", "Landing page para locação de chalés", "JavaScript  /  WebGL  /  Figma", *ROCHA, q, foco=(255, 60, 340, 125))
 
 
 def p_myport():
@@ -233,12 +283,12 @@ def botao(nome, texto, y0):
 
 def rodape():
     W, H = 1200, 190
-    y0 = 1128; a = arte("criatura", 0, y0, 1080, y0 + H * .9, W, H)
+    y0 = 1128; a = tingir(arte("criatura", 0, y0, 1080, y0 + H * .9, W, H) * 1.05)
     k = np.clip((np.arange(W) - 640) / 420, 0, .74)[None, :, None]
-    a = a * (1 - k) + np.array((30, 24, 20), np.float32) * k
+    a = a * (1 - k) + np.array((26, 9, 6), np.float32) * k
 
     def q(f):
-        c = Camada(W, H); vento(c, W, H, f, 100, (206, 180, 138), dx=1, dy=0, tam=.9, comp=5)
+        c = Camada(W, H); vento(c, W, H, f, 100, (255, 196, 110), dx=1, dy=0, tam=.9, comp=5)
         return sobrepor(a, c.pronta())
     t = Camada(W, H); t.txt(1144, 106, "Obrigado pela visita", 38, OSSO, 600, "rs")
     gravar("rodape", q, 24, 90, t.pronta(), 160, [OSSO])
