@@ -4,8 +4,6 @@
 
 <p align="center"><img src="./assets/sobre.gif" alt="Olá, eu sou o Kayque. Desenvolvedor full stack autônomo, com foco em sistemas web que facilitam o dia a dia das pessoas. Curso Sistemas de Informação na UNIVALE, em Governador Valadares, MG. Estudo estruturas de dados e arquitetura. Meta: me tornar analista de dados." width="100%"></p>
 
-<p align="center"><img src="./assets/experiencia.gif" alt="Experiência: Softek Automação e Tecnologia, técnico de suporte em sistemas ERP e SQL Server, maio de 2026 até hoje. Livraria João Paulo II, vendas consultivas e CRM, setembro de 2025 a março de 2026. Drogaria Araujo, operação de caixa e PDV, julho a dezembro de 2024. Ibi Telecom, suporte técnico júnior, junho a outubro de 2023." width="100%"></p>
-
 <p align="center"><img src="./assets/tecnologias.gif" alt="Tecnologias. Front-end: React, Next.js, TypeScript, Tailwind CSS, HTML e CSS. Back-end: Node.js, APIs REST e C#. Dados: SQL Server, MySQL e Supabase. Fluxo: Git, GitHub, Figma e Jira." width="100%"></p>
 
 <p align="center"><a href="https://github.com/KayqueComK/financely"><img src="./assets/projeto-financely.gif" alt="Financely: gestão financeira com gráficos e relatórios" width="49%"></a> <a href="https://github.com/KayqueComK/ImobGest"><img src="./assets/projeto-imobgest.gif" alt="ImobGest: gestão de imóveis, locações e pagamentos" width="49%"></a></p>

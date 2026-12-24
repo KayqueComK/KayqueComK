@@ -145,27 +145,6 @@ def sopro(c, borda, f, n, seed=4, alcance=80):
         c.lin([(px, py), (px + 5 + 7 * r, py + 2)], (255, 140, 24, int(230 * math.sin(v * math.pi) * (1 - v * .5))), .8 + r)
 
 
-def experiencia():
-    W, H = 1200, 640
-    bg, claro, borda = deserto(W, H, 520, 620)
-
-    def q(f):
-        c = Camada(W, H); vento(c, W, H, f, 170, (255, 226, 120), dx=-1, dy=-1, tam=1.6, comp=14)
-        r = sobrepor(bg, c.pronta(), claro)
-        c = Camada(W, H); sopro(c, borda, f, 120)
-        return sobrepor(r, c.pronta())
-    t = Camada(W, H)
-    t.txt(56, 84, "Experiência", 44)
-    dados = (("Softek Automação e Tecnologia", "Técnico de suporte em sistemas ERP e SQL Server", "mai 2026 – hoje"),
-             ("Livraria João Paulo II", "Vendas consultivas e gestão de clientes em CRM", "set 2025 – mar 2026"),
-             ("Drogaria Araujo", "Operação de caixa e sistemas de PDV", "jul – dez 2024"),
-             ("Ibi Telecom", "Suporte técnico júnior em redes e internet", "jun – out 2023"))
-    for i, (p, s, d) in enumerate(dados):
-        y = 154 + i * 124
-        t.txt(56, y, p, 32); t.txt(56, y + 34, s, 26, (236, 206, 170), 400); t.txt(56, y + 66, d, 25, LARANJA)
-    gravar("experiencia", q, 24, 100, t.pronta(), 180, [OSSO, LARANJA])
-
-
 def lamina(a, f, x0, y0, x1, y1):
     """Reflexo que percorre a lamina."""
     xx, yy = malha(*a.shape[:2])
@@ -294,7 +273,7 @@ def rodape():
     gravar("rodape", q, 24, 90, t.pronta(), 160, [OSSO])
 
 
-CENAS = {"cabecalho": cabecalho, "sobre": sobre, "experiencia": experiencia, "tecnologias": tecnologias,
+CENAS = {"cabecalho": cabecalho, "sobre": sobre, "tecnologias": tecnologias,
          "financely": p_financely, "imobgest": p_imobgest, "rotinaplus": p_rotinaplus, "kanban": p_kanban,
          "skylofts": p_skylofts, "myport": p_myport, "rodape": rodape,
          "botoes": lambda: [botao("contato-portfolio", "Portfólio", 330), botao("contato-linkedin", "LinkedIn", 620), botao("contato-email", "E-mail", 1000)]}
