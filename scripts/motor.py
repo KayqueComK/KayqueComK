@@ -1,267 +1,121 @@
-"""Motor de desenho dos GIFs do perfil (Pillow + numpy)."""
+"""Motor dos GIFs do perfil: anima as artes de scripts/artes (Pillow + numpy)."""
 import math, random
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 AQUI = Path(__file__).parent
 SAIDA = AQUI.parent / "assets"
-S = 2  # superamostragem
+S = 2  # superamostragem de textos e particulas
 TAU = math.tau
-
-OSSO, AREIA, OCRE = (250, 234, 206), (232, 178, 112), (206, 124, 58)
-FERRUGEM, CAFE, NOITE = (142, 66, 30), (58, 27, 17), (24, 13, 13)
-AZUL = (74, 176, 255)
-
-
-def mix(a, b, t):
-    t = max(0, min(1, t))
-    return tuple(int(x + (y - x) * t) for x, y in zip(a, b))
+OSSO, LARANJA, AMARELO = (250, 234, 206), (255, 158, 20), (250, 178, 2)
+TINTA, PRETO, AZUL = (34, 24, 19), (10, 5, 5), (60, 178, 255)
 
 
 def fonte(tam, peso=600):
     return ImageFont.truetype(str(AQUI / "fonts" / f"saira-{peso}.woff"), int(tam * S))
 
 
-class Tela:
-    """ImageDraw em coordenadas finais, desenhado em S vezes o tamanho."""
-    def __init__(self, img):
-        self.img, self.d = img, ImageDraw.Draw(img)
-
-    def pol(self, pts, cor):
-        self.d.polygon([(x * S, y * S) for x, y in pts], fill=cor)
-
-    def lin(self, pts, cor, w=1):
-        self.d.line([(x * S, y * S) for x, y in pts], fill=cor, width=max(1, round(w * S)), joint="curve")
-
-    def circ(self, x, y, r, cor, ry=None):
-        ry = ry or r
-        self.d.ellipse([(x - r) * S, (y - ry) * S, (x + r) * S, (y + ry) * S], fill=cor)
-
-    def ret(self, x0, y0, x1, y1, cor):
-        self.d.rectangle([x0 * S, y0 * S, x1 * S - 1, y1 * S - 1], fill=cor)
-
-    def arco(self, x, y, r, a0, a1, cor, w):
-        self.lin([(x + r * math.cos(math.radians(a0 + (a1 - a0) * i / 40)),
-                   y + r * math.sin(math.radians(a0 + (a1 - a0) * i / 40))) for i in range(41)], cor, w)
-
-    def txt(self, x, y, s, tam, cor=OSSO, peso=600, anc="ls", esp=0):
-        f = fonte(tam, peso)
-        if not esp:
-            self.d.text((x * S, y * S), s, font=f, fill=cor, anchor=anc)
-            return
-        for c in s:
-            self.d.text((x * S, y * S), c, font=f, fill=cor, anchor="ls")
-            x += f.getlength(c) / S + esp
-
-
 def largura(s, tam, peso=600):
     return fonte(tam, peso).getlength(s) / S
 
 
-def ceu(w, h, topo, base, sol=None, faixas=14):
-    """Degradê em faixas chapadas, com halos em volta do sol."""
-    yy, xx = np.mgrid[0:h * S, 0:w * S].astype(np.float32) / S
-    t = np.floor(yy / h * faixas) / faixas
-    a = np.array(topo, np.float32) * (1 - t[..., None]) + np.array(base, np.float32) * t[..., None]
-    if sol:
-        sx, sy, r, cor = sol
-        dist = np.hypot(xx - sx, yy - sy)
-        for k in range(3, 0, -1):
-            m = dist < r * (1 + k * .42)
-            a[m] = a[m] * .87 + np.array(cor, np.float32) * .13
-        a[dist < r] = cor
-    return Image.fromarray(a.clip(0, 255).astype(np.uint8))
+class Camada:
+    """Camada transparente desenhada em S vezes o tamanho."""
+    def __init__(self, w, h):
+        self.img = Image.new("RGBA", (w * S, h * S), (0, 0, 0, 0))
+        self.d = ImageDraw.Draw(self.img)
+
+    def lin(self, pts, cor, w=1):
+        self.d.line([(x * S, y * S) for x, y in pts], fill=cor, width=max(1, round(w * S)), joint="curve")
+
+    def arco(self, x, y, r, a0, a1, cor, w):
+        self.lin([(x + r * math.cos(math.radians(a0 + (a1 - a0) * i / 60)),
+                   y + r * math.sin(math.radians(a0 + (a1 - a0) * i / 60))) for i in range(61)], cor, w)
+
+    def circ(self, x, y, r, cor):
+        self.d.ellipse([(x - r) * S, (y - r) * S, (x + r) * S, (y + r) * S], fill=cor)
+
+    def ret(self, x0, y0, x1, y1, cor):
+        self.d.rectangle([x0 * S, y0 * S, x1 * S - 1, y1 * S - 1], fill=cor)
+
+    def txt(self, x, y, s, tam, cor=OSSO, peso=600, anc="ls"):
+        self.d.text((x * S, y * S), s, font=fonte(tam, peso), fill=cor, anchor=anc)
+
+    def pronta(self):
+        a = np.asarray(self.img).astype(np.float32)
+        h, w = a.shape[0] // S, a.shape[1] // S
+        al = a[..., 3:] / 255
+        cor = (a[..., :3] * al).reshape(h, S, w, S, 3).mean((1, 3))
+        return cor, al.reshape(h, S, w, S, 1).mean((1, 3))
 
 
-def crista(w, pontos):
-    """Perfil suave y(x) por interpolação cossenoidal."""
-    x = np.arange(w * S) / S
-    px, py = zip(*pontos)
-    i = np.clip(np.searchsorted(px, x, side="right") - 1, 0, len(px) - 2)
-    px, py = np.array(px, float), np.array(py, float)
-    t = np.clip((x - px[i]) / (px[i + 1] - px[i]), 0, 1)
-    t = (1 - np.cos(t * math.pi)) / 2
-    return py[i] * (1 - t) + py[i + 1] * t
+def sobrepor(a, camada, mascara=None):
+    cor, al = camada
+    if mascara is not None:
+        cor, al = cor * mascara[..., None], al * mascara[..., None]
+    return a * (1 - al) + cor
 
 
-def duna(img, pontos, claro, escuro, picos=(), ondas=True, seed=1):
-    """Duna com luz de um lado, sombra do outro e marcas de vento."""
-    a = np.asarray(img).astype(np.float32).copy()
+def arte(nome, x0, y0, x1, y1, w, h, limpar=False):
+    im = Image.open(AQUI / "artes" / f"{nome}.webp").convert("RGB")
+    if limpar: im = im.filter(ImageFilter.MedianFilter(3))
+    return np.asarray(im.resize((w, h), Image.Resampling.LANCZOS, box=(x0, y0, x1, y1))).astype(np.float32)
+
+
+def malha(h, w):
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    return xx, yy
+
+
+def deformar(a, dx, dy):
+    """Reamostra a imagem deslocada (bilinear)."""
     h, w = a.shape[:2]
-    y0 = crista(w // S, pontos)
-    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32) / S
-    prof = yy - y0[None, :]
-    m = prof >= 0
-    t = np.clip(prof / max(40, h / S - min(p[1] for p in pontos)), 0, 1)
-    t = np.floor(t * 9) / 9
-    cor = np.array(claro, np.float32) * (1 - t[..., None]) + np.array(escuro, np.float32) * t[..., None]
-    for px, larg in picos:
-        topo = float(np.interp(px, np.arange(w) / S, y0))
-        q = yy - topo
-        borda = px - q * .55 + np.sin(q / 23) * 9
-        s = (xx > borda) & (xx < px + larg * (1 - q / (larg * 1.1))) & (q > 0)
-        cor[s] = cor[s] * .5 + np.array(escuro, np.float32) * .5
-    if ondas:
-        o = np.sin((prof * 1.0 + np.sin(xx / 47 + seed) * 5 + np.sin(xx / 19 + seed * 2) * 1.6) * .55)
-        r = (o > .93) & (prof > 7)
-        cor[r] = cor[r] * .9 + np.array(escuro, np.float32) * .1
-    a[m] = cor[m]
-    return Image.fromarray(a.clip(0, 255).astype(np.uint8))
+    xx, yy = malha(h, w)
+    x, y = np.clip(xx + dx, 0, w - 1.001), np.clip(yy + dy, 0, h - 1.001)
+    i, j = x.astype(int), y.astype(int)
+    u, v = (x - i)[..., None], (y - j)[..., None]
+    return (a[j, i] * (1 - u) + a[j, i + 1] * u) * (1 - v) + (a[j + 1, i] * (1 - u) + a[j + 1, i + 1] * u) * v
 
 
-def escurecer(img, x0, y0, x1, y1, cor, f0, f1, vertical=False, passos=16):
-    """Véu em degradê para dar contraste ao texto."""
-    a = np.asarray(img).astype(np.float32).copy()
-    r = a[int(y0 * S):int(y1 * S), int(x0 * S):int(x1 * S)]
-    n = r.shape[0 if vertical else 1]
-    f = np.floor((f0 + (f1 - f0) * np.arange(n) / n) * passos) / passos
-    f = f[:, None, None] if vertical else f[None, :, None]
-    r[:] = r * (1 - f) + np.array(cor, np.float32) * f
-    return Image.fromarray(a.clip(0, 255).astype(np.uint8))
+def respirar(a, cx, cy, r, f, forca=.05, achat=1.):
+    """Abre e fecha a boca: escala radial que some nas bordas."""
+    xx, yy = malha(*a.shape[:2])
+    d = np.hypot((xx - cx) / achat, yy - cy) / r
+    k = np.clip(1 - d, 0, 1); k = k * k * (3 - 2 * k) * forca * math.sin(f * TAU)
+    return deformar(a, (cx - xx) * k, (cy - yy) * k)
 
 
-# ---------- personagens e máquinas ----------
-def verme(c, caminho, raio, fase=0., claro=(214, 146, 86), escuro=(66, 31, 20), aneis=34, luz=-1):
-    """Corpo cilíndrico em anéis. caminho(u) e raio(u), u de 0 (cauda) a 1 (cabeça)."""
-    n = aneis * 4
-    P = [caminho(i / n) for i in range(n + 1)]
-    N = []
-    for i in range(n + 1):
-        a, b = P[max(0, i - 1)], P[min(n, i + 1)]
-        dx, dy = b[0] - a[0], b[1] - a[1]
-        l = math.hypot(dx, dy) or 1
-        N.append((-dy / l, dx / l))
-    fx = 9
-    for i in range(n):
-        dentro = ((i / 4 + fase) % 1)
-        sulco = .52 if dentro < .24 else (1.1 if dentro < .5 else 1.)
-        r0, r1 = raio(i / n), raio((i + 1) / n)
-        gordo = 1 + .035 * math.sin(dentro * math.pi)
-        for k in range(fx):
-            a, b = -1 + 2 * k / fx, -1 + 2 * (k + 1) / fx
-            meio = (a + b) / 2 * luz
-            lum = max(0, math.cos((meio - .38) * 1.45)) * sulco
-            q = [(P[j][0] + N[j][0] * r * e * gordo, P[j][1] + N[j][1] * r * e * gordo)
-                 for j, r, e in ((i, r0, a), (i, r0, b), (i + 1, r1, b), (i + 1, r1, a))]
-            c.pol(q, mix(escuro, claro, lum))
+def brilho(a, pontos, cor, raio, forca):
+    xx, yy = malha(*a.shape[:2])
+    g = sum(np.exp(-((xx - x) ** 2 + ((yy - y) * 1.5) ** 2) / (2 * raio ** 2)) for x, y in pontos)
+    return a + g[..., None] * np.array(cor, np.float32) * forca
 
 
-def boca(c, x, y, r, ang=0., achat=.8, abre=1., fase=0., claro=(214, 146, 86), escuro=(66, 31, 20)):
-    """Boca redonda com coroas de dentes, vista quase de frente."""
-    ca, sa = math.cos(ang), math.sin(ang)
-
-    def p(a, rr):
-        u, v = math.cos(a) * rr * achat, math.sin(a) * rr
-        return x + u * ca - v * sa, y + u * sa + v * ca
-
-    def disco(rr, cor):
-        c.pol([p(TAU * i / 72, rr) for i in range(72)], cor)
-    disco(r * 1.07, escuro)
-    for i in range(36):  # lábio com gomos
-        a0, a1 = TAU * i / 36, TAU * (i + .8) / 36
-        l = .55 + .45 * math.cos(a0 - 3.9 + ang)
-        c.pol([p(a0, r * 1.05), p(a1, r * 1.05), p(a1, r * .84), p(a0, r * .84)], mix(escuro, claro, l))
-    disco(r * .86 * (.93 + .07 * abre), (30, 12, 11))
-    for ro, comp, n, cor in ((.86, .36, 44, (244, 218, 176)), (.66, .28, 36, (205, 150, 98)), (.47, .2, 26, (142, 78, 46))):
-        ro *= .93 + .07 * abre
-        disco(r * ro, mix((52, 20, 15), (22, 8, 9), (.86 - ro) * 2.4))
-        for i in range(n):
-            a = TAU * (i + .5 * (n == 36)) / n
-            cc = comp * (.86 + .14 * math.sin(i * 2.4 + fase * TAU)) * (1.12 - .22 * abre)
-            c.pol([p(a - 2.5 / n, r * ro), p(a + 2.5 / n, r * ro), p(a + .3 / n, r * (ro - cc))], cor)
-    disco(r * .2, (14, 5, 7))
+def lum(a):
+    return a @ np.array([.299, .587, .114], np.float32)
 
 
-def andarilho(c, x, y, h, fase=0., cor=NOITE, lado=1, anda=False, bastao=True, vento=1., olhos=True, luz=None):
-    """Figura encapuzada; (x, y) é o chão."""
-    s, L = h / 100, lado
-    b = abs(math.sin(fase * TAU)) * 2 * s if anda else 0
-    pt = lambda a, e: (x + a * s * L, y - e * s - b)
-    if anda:
-        k = math.sin(fase * TAU) * 15
-        for sg in (1, -1):
-            c.pol([pt(-5, 36), pt(6, 36), (x + (sg * k + 5) * s * L, y), (x + (sg * k - 4) * s * L, y)], cor)
-    else:
-        c.pol([pt(-11, 30), pt(-2, 30), pt(-4, 0), pt(-12, 0)], cor)
-        c.pol([pt(2, 30), pt(11, 30), pt(12, 0), pt(4, 0)], cor)
-    o = [math.sin(fase * TAU * (1 if anda else 1) - k * .9) * (3 + k * 2.2) * vento for k in range(5)]
-    capa = [pt(4, 86), pt(-9, 84), pt(-17, 66 + o[0] * .3), pt(-27, 46 + o[1] * .5), pt(-40, 28 + o[2] * .7),
-            pt(-52, 14 + o[3]), pt(-38, 13 + o[2]), pt(-26, 7 + o[1] * .5), pt(-12, 10), pt(4, 8), pt(15, 14), pt(16, 50), pt(13, 74)]
-    c.pol(capa, cor)
-    c.pol([pt(-11, 80), pt(-13, 92), pt(-7, 101), pt(3, 104), pt(11, 98), pt(13, 89), pt(9, 78)], cor)
-    if luz:
-        c.lin([pt(15, 14), pt(16, 50), pt(13, 74), pt(13, 89), pt(11, 98), pt(3, 104)], luz, max(.6, 1.6 * s))
-    if olhos:
-        c.circ(*pt(9.5, 91), max(1, 2.1 * s), AZUL)
-    if bastao:
-        c.lin([pt(23, 0), pt(26, 118)], cor, max(1.2, 2.4 * s))
-        c.lin([pt(10, 62), pt(24, 58)], cor, max(1.4, 5 * s))
-
-
-def libelula(c, x, y, t, cor=NOITE, bat=0., lado=-1):
-    """Aeronave de asas batentes, com rastro nas pás."""
-    p = lambda a, b: (x + a * t * lado, y + b * t)
-
-    def asa(bx, ang, comp, tinta):
-        u, v = math.cos(ang), -math.sin(ang)
-        q = lambda k, e: p(bx + u * comp * k - v * e, -.08 + v * comp * k + u * e)
-        c.pol([q(0, -.012), q(.35, -.035), q(.8, -.05), q(1, 0), q(.8, .03), q(.35, .025), q(0, .012)], tinta)
-    for k, (bx, a0) in enumerate(((.16, 1.02), (.06, 1.5), (-.06, 2.05), (-.16, 2.55))):
-        v = math.sin(bat * TAU + k * 1.6)
-        asa(bx, a0 + v * .2 - .13, .92, mix(cor, OCRE, .55))
-        asa(bx, a0 + v * .2, 1., cor)
-    c.pol([p(.56, .03), p(.46, -.07), p(.24, -.13), p(-.18, -.1), p(-.5, -.035), p(-1.05, -.03), p(-1.16, -.13), p(-1.1, .02), p(-.45, .05), p(-.1, .1), p(.24, .12), p(.48, .1)], cor)
-    c.pol([p(.49, -.01), p(.42, -.07), p(.26, -.1), p(.29, -.01)], (255, 205, 130))
-    for a in (.22, -.04):
-        c.lin([p(a, .08), p(a + .05, .2), p(a + .14, .2)], cor, max(1, .025 * t))
-
-
-def colheitadeira(c, x, y, t, f=0., cor=(38, 19, 15)):
-    """Máquina de lagartas com luzes piscando."""
-    p = lambda a, b: (x + a * t, y + b * t)
-    c.pol([p(-1.05, -.2), p(-.92, -.5), p(-.3, -.56), p(-.18, -.8), p(.42, -.8), p(.55, -.55), p(.95, -.48), p(1.1, -.2)], cor)
-    c.pol([p(-.92, -.5), p(-.3, -.56), p(-.18, -.8), p(.42, -.8), p(.4, -.75), p(-.13, -.74), p(-.25, -.5), p(-.9, -.44)], mix(cor, OCRE, .4))
-    c.pol([p(-1.05, -.2), p(-1.4, .0), p(-1.2, .02), p(-.8, -.1)], cor)
-    for k in range(4):
-        cx = -.75 + k * .5
-        c.pol([p(cx - .25, -.02), p(cx - .19, -.22), p(cx + .19, -.22), p(cx + .25, -.02), p(cx + .18, .05), p(cx - .18, .05)], mix(cor, NOITE, .6))
-        for j in range(5):
-            v = ((j / 5 + f * 2) % 1) * .4 - .2
-            c.lin([p(cx + v, .05), p(cx + v, .0)], OCRE, .018 * t)
-    for k in range(6):
-        c.ret(*p(-.7 + k * .26, -.38), *p(-.62 + k * .26, -.33), (255, 208, 120) if (k + int(f * 6)) % 3 else FERRUGEM)
-    for k, a in enumerate((-.1, .15, .36)):
-        c.lin([p(a, -.8), p(a, -.98 - .05 * k)], cor, .035 * t)
-    if int(f * 4) % 2:
-        c.circ(*p(.36, -1.1), .03 * t, (255, 96, 60))
-
-
-def poeira(c, x, y, larg, alt, f, cores, n=16, seed=3):
-    """Nuvem de areia em camadas (sombra, corpo e luz) que sobe e cai em ciclo."""
-    g = random.Random(seed)
-    b = []
-    for i in range(int(n * 1.7)):
-        v, dx, k, z = (g.random() + f) % 1, g.random() - .5, g.random(), g.random()
-        m = math.sin(v * math.pi)
-        b.append((x + dx * larg * (.75 + v * .5), y - m * alt * (.25 + k * .75) * (1.15 - abs(dx)), larg ** .75 * .27 * m * (.55 + z * .6)))
-    tons = sorted(cores, key=sum)
-    for k, (cor, e) in enumerate(zip((tons[0], tons[-1]), (1, .74))):
-        for px, py, r in b:
-            if r * e > .6: c.circ(px - r * .16 * k, py - r * .2 * k, r * e, cor)
-
-
-def graos(c, w, h, f, n, cor, seed=5, y0=0, tam=1.6, volta=1):
-    """Grãos ao vento; cada um cruza a tela um número inteiro de vezes."""
+def vento(c, w, h, f, n, cor, seed=5, dx=1., dy=.1, tam=1.6, comp=9):
+    """Areia ao vento em laco perfeito."""
     g = random.Random(seed)
     for _ in range(n):
         x, y, a, r = g.random(), g.random(), g.random(), g.random()
-        px = ((x + f * volta) % 1) * (w + 40) - 20
-        py = y0 + y * (h - y0) + math.sin((f + a) * TAU) * 7
-        c.lin([(px - 3 - r * 7, py + 1), (px, py)], cor, tam * (.5 + r * .6))
+        px = ((x + f * dx) % 1) * (w + 60) - 30
+        py = ((y + f * dy * (1 if dy == int(dy) else 0)) % 1) * h + math.sin((f + a) * TAU) * 6
+        k = (3 + r * comp) / math.hypot(dx, dy)
+        c.lin([(px - dx * k, py - dy * k), (px, py)], cor + (int(90 + 150 * r),), tam * (.5 + r * .7))
 
 
-# ---------- letreiro próprio ----------
+def cortina(c, pontos, f, queda, cor, n=40, seed=1):
+    """Areia escorrendo a partir de pontos da arte."""
+    g = random.Random(seed)
+    for _ in range(n):
+        (x, y), v, r = g.choice(pontos), (g.random() + f * g.choice((1, 2))) % 1, g.random()
+        px, py = x + (g.random() - .5) * 26, y + v * v * queda
+        c.lin([(px, py), (px, py + 2 + v * 7)], cor + (int(230 * (1 - v) * (.4 + .6 * r)),), .8 + r)
+
+
 def letreiro(c, x, y, texto, h, cor, w, esp):
     """Letras geométricas de arcos e hastes; (x, y) é o canto superior esquerdo."""
     m, r = h * .5, h * .5
@@ -298,23 +152,26 @@ def letreiro(c, x, y, texto, h, cor, w, esp):
     return x - esp
 
 
-def gravar(nome, fundo, quadro, n, ms, cores=96, frente=None):
-    """quadro(c, f) desenha sobre o fundo; f vai de 0 a 1 em laço."""
-    w, h = fundo.width // S, fundo.height // S
+def gravar(nome, quadro, n, ms, texto=None, cores=200, fixas=(), foco=None):
+    """quadro(f) devolve a imagem (float); texto vai parado por cima. f vai de 0 a 1 em laco."""
+    ruido = np.random.default_rng(1).uniform(-3, 3, (1, 1))
     qs = []
     for i in range(n):
-        im = fundo.copy()
-        quadro(Tela(im), i / n)
-        if frente: frente(Tela(im))
-        qs.append(im.reduce(S))
-    k = [0, n // 3, 2 * n // 3]
-    am = Image.new("RGB", (w, h * 3))
-    for j, i in enumerate(k): am.paste(qs[i], (0, h * j))
-    fixas = [AZUL, (28, 98, 176), (8, 26, 60), (236, 250, 255), OSSO, (255, 176, 92), (255, 196, 124), NOITE]
-    b = am.quantize(cores - len(fixas), method=Image.Quantize.MEDIANCUT, dither=0).getpalette()[:3 * (cores - len(fixas))]
-    pal = Image.new("P", (1, 1))
-    tudo = b + [v for q in fixas for v in q]
-    pal.putpalette(tudo + tudo[:3] * (256 - len(tudo) // 3))
+        a = quadro(i / n)
+        if ruido.shape[0] == 1:  # granulado fixo: suaviza degrades sem tremer entre quadros
+            ruido = np.random.default_rng(1).uniform(-3, 3, a.shape[:2] + (1,)).astype(np.float32)
+        a = a + ruido
+        if texto: a = sobrepor(a, texto)
+        qs.append(Image.fromarray(a.clip(0, 255).astype(np.uint8)))
+    w, h = qs[0].size
+    am = Image.new("RGB", (w, h * (3 if foco else 2)))
+    am.paste(qs[0], (0, 0)); am.paste(qs[n // 2], (0, h))
+    if foco:  # amplia a area de destaque para a paleta guardar as cores dela
+        for j, i in enumerate((0, n // 4, n // 2, 3 * n // 4)):
+            am.paste(qs[i].crop(foco).resize((w // 4, h), Image.Resampling.NEAREST), (j * (w // 4), 2 * h))
+    k = cores - len(fixas)
+    tudo = am.quantize(k, method=Image.Quantize.MEDIANCUT, dither=0).getpalette()[:3 * k] + [v for q in fixas for v in q]
+    pal = Image.new("P", (1, 1)); pal.putpalette(tudo + tudo[:3] * (256 - len(tudo) // 3))
     fs = [q.quantize(palette=pal, dither=0) for q in qs]
     arq = SAIDA / f"{nome}.gif"
     fs[0].save(arq, save_all=True, append_images=fs[1:], duration=ms, loop=0, optimize=True, disposal=1)
