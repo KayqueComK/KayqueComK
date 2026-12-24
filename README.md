@@ -6,12 +6,6 @@
 
 <p align="center"><img src="./assets/tecnologias.gif" alt="Tecnologias. Front-end: React, Next.js, TypeScript, Tailwind CSS, HTML e CSS. Back-end: Node.js, APIs REST e C#. Dados: SQL Server, MySQL e Supabase. Fluxo: Git, GitHub, Figma e Jira." width="100%"></p>
 
-<p align="center"><a href="https://github.com/KayqueComK/financely"><img src="./assets/projeto-financely.gif" alt="Financely: gestão financeira com gráficos e relatórios" width="49%"></a> <a href="https://github.com/KayqueComK/ImobGest"><img src="./assets/projeto-imobgest.gif" alt="ImobGest: gestão de imóveis, locações e pagamentos" width="49%"></a></p>
-
-<p align="center"><a href="https://github.com/KayqueComK/rotinaplus"><img src="./assets/projeto-rotinaplus.gif" alt="RotinaPlus: rotinas diárias em API, iOS e Android" width="49%"></a> <a href="https://github.com/KayqueComK/Projeto-Kanban-com-pomodoro"><img src="./assets/projeto-kanban.gif" alt="Kanban com Pomodoro: quadro de tarefas com foco cronometrado" width="49%"></a></p>
-
-<p align="center"><a href="https://github.com/KayqueComK/skylofts"><img src="./assets/projeto-skylofts.gif" alt="Skylofts: landing page para locação de chalés" width="49%"></a> <a href="https://github.com/KayqueComK/MyPort"><img src="./assets/projeto-myport.gif" alt="MyPort: portfólio bilíngue com shaders em tempo real" width="49%"></a></p>
-
 <p align="center"><img src="./assets/estatisticas.gif" alt="Atividade no GitHub: contribuições do último ano, repositórios públicos e linguagens mais usadas" width="100%"></p>
 
 <p align="center"><img src="./assets/rodape.gif" alt="Obrigado pela visita" width="100%"></p>

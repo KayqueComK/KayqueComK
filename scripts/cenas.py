@@ -175,78 +175,6 @@ def tecnologias():
     gravar("tecnologias", q, 24, 90, t.pronta(), 190, [OSSO, AMARELO], (1010, 250, 1200, 350))
 
 
-CW, CH, CA = 592, 334, 200
-
-
-def cartao(nome, titulo, linha, stack, fundo, cor1, cor2, q, n=20, ms=100, foco=None):
-    t = Camada(CW, CH)
-    t.ret(0, CA, CW, CH, fundo)
-    t.txt(26, 242, titulo, 34, cor1); t.txt(26, 276, linha, 23, cor1, 400); t.txt(26, 312, stack, 22, cor2)
-    t.lin([(CW - 58, 304), (CW - 34, 304)], cor1, 3); t.lin([(CW - 43, 295), (CW - 33, 304), (CW - 43, 313)], cor1, 3)
-
-    def tela(f):
-        r = np.zeros((CH, CW, 3), np.float32); r[:CA] = q(f)
-        return r
-    gravar("projeto-" + nome, tela, n, ms, t.pronta(), 200, [fundo, cor1, cor2], foco)
-
-
-SOL, ROCHA, SOMBRA = (AMARELO, PRETO, (112, 40, 0)), ((34, 13, 7), OSSO, (104, 200, 190)), ((22, 3, 2), OSSO, LARANJA)
-
-
-def p_financely():
-    x, y, e = 120, 200, CW / 760
-    a = arte("guerreiro", x, y, x + 760, y + CA / e, CW, CA, True)
-    olhos = [((461 - x) * e, (341 - y) * e), ((527 - x) * e, (328 - y) * e)]
-    vs = [deformar(a, *tremor(CA, CW, s, 1.2)) for s in (1, 2, 3)]
-    cartao("financely", "Financely", "Gestão financeira com gráficos e relatórios", "Next.js  /  TypeScript  /  Prisma", *SOL,
-           lambda f: brilho(vs[int(f * 18 // 3) % 3], olhos, (10, 100, 255), 6, .5 + .4 * math.sin(f * TAU)), 18, 110, (225, 40, 350, 135))
-
-
-def p_imobgest():
-    x, y, e = 60, 500, CW / 820
-    a = tingir(arte("criatura", x, y, x + 820, y + CA / e, CW, CA) * 1.12)
-    cartao("imobgest", "ImobGest", "Gestão de imóveis, locações e pagamentos", "React  /  Tailwind CSS  /  Supabase", *ROCHA,
-           lambda f: respirar(a, (435 - x) * e, (640 - y) * e, 260, f, .13))
-
-
-def grao_claro(a, cor, dx, dy, n, lim=70, tam=1.6, comp=12):
-    m = np.clip((lum(a) - lim) / 60, 0, 1)
-
-    def q(f):
-        c = Camada(CW, CA); vento(c, CW, CA, f, n, cor, dx=dx, dy=dy, tam=tam, comp=comp)
-        return sobrepor(a, c.pronta(), m)
-    return q
-
-
-def p_rotinaplus():
-    a = arte("deserto", 176, 985, 736, 985 + CA * 560 / CW, CW, CA)
-    cartao("rotinaplus", "RotinaPlus", "Rotinas diárias em API, iOS e Android", "Laravel  /  Swift  /  React Native", *SOMBRA, grao_claro(a, (255, 230, 130), -1, -1, 70))
-
-
-def p_kanban():
-    a = arte("guerreiro", 480, 1056, 1000, 1056 + CA * 520 / CW, CW, CA, True)
-    g = grao_claro(a, (140, 66, 0), 1, 0, 40, 110)
-    cartao("kanban", "Kanban com Pomodoro", "Quadro de tarefas com foco cronometrado", "JavaScript  /  HTML  /  CSS", *SOL,
-           lambda f: lamina(g(f), f, 380, 10, 592, 130), foco=(390, 25, 592, 115))
-
-
-def p_skylofts():
-    x, y, e = 77, 452, CW / 760
-    a = arte("andarilho", x, y, x + 760, y + CA / e, CW, CA, True) * 1.1
-    olhos = [((437 - x) * e, (562 - y) * e), ((486 - x) * e, (562 - y) * e)]
-
-    def q(f):
-        r = brilho(a, olhos, (20, 190, 255), 5, .45 + .45 * math.sin(f * TAU))
-        c = Camada(CW, CA); vento(c, CW, CA, f, 46, (255, 214, 150), dx=-1, dy=0, tam=1, comp=5)
-        return sobrepor(r, c.pronta())
-    cartao("skylofts", "Skylofts", "Landing page para locação de chalés", "JavaScript  /  WebGL  /  Figma", *ROCHA, q, foco=(255, 60, 340, 125))
-
-
-def p_myport():
-    a = arte("deserto", 176, 60, 736, 60 + CA * 560 / CW, CW, CA)
-    cartao("myport", "MyPort", "Portfólio bilíngue com shaders em tempo real", "Next.js  /  WebGL  /  Framer Motion", *SOMBRA, grao_claro(a, (255, 236, 150), 1, 1, 80))
-
-
 def botao(nome, texto, y0):
     W, H = 392, 100
     bg, claro, borda = deserto(W, H, 0, y0, W / 736)
@@ -274,8 +202,7 @@ def rodape():
 
 
 CENAS = {"cabecalho": cabecalho, "sobre": sobre, "tecnologias": tecnologias,
-         "financely": p_financely, "imobgest": p_imobgest, "rotinaplus": p_rotinaplus, "kanban": p_kanban,
-         "skylofts": p_skylofts, "myport": p_myport, "rodape": rodape,
+         "rodape": rodape,
          "botoes": lambda: [botao("contato-portfolio", "Portfólio", 330), botao("contato-linkedin", "LinkedIn", 620), botao("contato-email", "E-mail", 1000)]}
 
 if __name__ == "__main__":
